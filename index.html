@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EM Fund Flows Monitor</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<style>
+:root {
+  --navy:#0b1f3a; --blue:#0f4d94; --cyan:#26c6da; --green:#059669; --red:#c62828;
+  --light:#f4f7fb; --border:#d9e2ef; --text:#122033; --muted:#64748b; --softblue:#eaf2fb;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--light); color:var(--text); font-family:Arial, Helvetica, sans-serif; }
+header { background:linear-gradient(120deg,#07182d,#123e72); color:#fff; padding:24px 32px 20px; border-bottom:4px solid var(--cyan); }
+header h1 { margin:0; font-size:30px; letter-spacing:.1px; }
+header p { margin:7px 0 0; opacity:.86; font-size:14px; }
+.toolbar { display:flex; flex-wrap:wrap; gap:12px; padding:15px 28px; background:#fff; border-bottom:1px solid var(--border); align-items:end; position:sticky; top:0; z-index:20; }
+.field { display:flex; flex-direction:column; gap:5px; min-width:145px; }
+.field label { font-size:11px; color:#506176; font-weight:800; text-transform:uppercase; letter-spacing:.5px; }
+select,button,input[type=file],input[type=text] { height:38px; border:1px solid #c8d4e3; border-radius:7px; background:#fff; padding:0 12px; font-size:13px; }
+button { cursor:pointer; font-weight:800; }
+button.primary { background:#0f4d94; color:#fff; border:none; }
+button.secondary { background:#eaf2fb; color:#0f4d94; border-color:#c9dcf2; }
+.status { padding:8px 28px; background:#eef5fd; border-bottom:1px solid #d9e2ef; font-size:12px; color:#38506c; }
+.main { padding:22px 28px 40px; }
+.panel,.card,.kpi { background:#fff; border:1px solid var(--border); border-radius:12px; box-shadow:0 3px 10px rgba(20,42,74,.06); }
+.panel { overflow:hidden; margin-bottom:18px; }
+.panel-head { padding:14px 18px; display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #edf1f6; }
+.panel-title { font-size:17px; font-weight:900; }
+.panel-sub { font-size:12px; color:#6b7789; margin-top:4px; }
+.panel-body { padding:14px 18px 16px; }
+.quick-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.selector-grid { display:grid; grid-template-columns:repeat(3,minmax(250px,1fr)); gap:14px; }
+.selector-box { border:1px solid #e2eaf5; border-radius:10px; background:#fbfdff; padding:10px; min-height:135px; max-height:230px; overflow:auto; }
+.selector-box h4 { margin:0 0 8px; font-size:12px; color:#17395e; text-transform:uppercase; letter-spacing:.4px; }
+.option { display:flex; gap:7px; align-items:flex-start; padding:6px 4px; font-size:12px; line-height:1.25; border-bottom:1px solid #eef3f9; }
+.option input { margin-top:2px; }
+.kpis { display:grid; grid-template-columns:repeat(5,minmax(150px,1fr)); gap:14px; margin-bottom:18px; }
+.kpi { padding:15px 16px; }
+.kpi .label { font-size:11px; text-transform:uppercase; color:#64748b; font-weight:800; }
+.kpi .value { font-size:25px; font-weight:900; margin-top:7px; }
+.kpi .sub { font-size:11px; color:#7a8797; margin-top:3px; }
+.card { overflow:hidden; margin-bottom:18px; }
+.card-head { padding:15px 18px 8px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.card-title { font-size:18px; font-weight:900; }
+.card-sub { font-size:12px; color:#6b7789; margin-top:4px; }
+.table-wrap { padding:0 18px 18px; overflow:auto; }
+table.flow-table { width:100%; border-collapse:separate; border-spacing:0; font-size:12px; table-layout:fixed; }
+.flow-table th { background:#17395e; color:#fff; text-align:right; padding:10px 9px; position:sticky; top:0; z-index:2; border-right:1px solid rgba(255,255,255,.14); }
+.flow-table th.left,.flow-table td.left { text-align:left; }
+.flow-table th.center,.flow-table td.center { text-align:center; }
+.flow-table td { padding:9px; border-bottom:1px solid #edf1f6; text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.flow-table td.left { white-space:normal; }
+.flow-table tr.group-row td { background:#0b1f3a !important; color:#fff; font-weight:900; text-align:left; font-size:13px; border-bottom:2px solid #26c6da; }
+.flow-table tr.region-row td { background:#eaf2fb !important; color:#17395e; font-weight:900; border-top:1px solid #cfe0f2; border-bottom:1px solid #cfe0f2; text-align:left; }
+.flow-table tr:nth-child(even):not(.group-row):not(.region-row) td { background:#f8fafc; }
+.pos { color:#057a55; font-weight:800; }
+.neg { color:#c62828; font-weight:800; }
+.metric-cell { font-variant-numeric:tabular-nums; border-radius:4px; }
+.metric-head,.metric-cell { width:8.8%; min-width:96px; max-width:96px; }
+.id-col-asset { width:11%; min-width:120px; }
+.id-col-region { width:10%; min-width:105px; }
+.id-col-country { width:14%; min-width:150px; }
+.id-col-update { width:9%; min-width:105px; }
+.id-col-basis { width:8%; min-width:88px; }
+.update-badge { display:inline-block; background:#edf4fb; border:1px solid #d7e6f7; border-radius:20px; padding:3px 8px; font-size:10px; color:#34516d; }
+.note { margin-top:12px; font-size:12px; color:#65758b; }
+.shade-pos-1 { background:#ecfdf5 !important; color:#047857; font-weight:800; }
+.shade-pos-2 { background:#d1fae5 !important; color:#047857; font-weight:800; }
+.shade-pos-3 { background:#a7f3d0 !important; color:#047857; font-weight:800; }
+.shade-neg-1 { background:#fef2f2 !important; color:#b91c1c; font-weight:800; }
+.shade-neg-2 { background:#fee2e2 !important; color:#b91c1c; font-weight:800; }
+.shade-neg-3 { background:#fecaca !important; color:#b91c1c; font-weight:800; }
+
+/* Hidden export canvas */
+.ppt-export-stage { position:fixed; left:-99999px; top:0; width:1920px; height:1080px; background:#f5f8fc; color:#122033; font-family:Arial, Helvetica, sans-serif; overflow:hidden; }
+.ppt-export-topbar { height:66px; background:#0b1f3a; color:#fff; display:flex; align-items:center; padding-left:66px; font-size:30px; font-weight:900; }
+.ppt-export-title { position:absolute; left:72px; top:100px; font-size:48px; font-weight:900; }
+.ppt-export-subtitle { position:absolute; left:74px; top:164px; font-size:22px; color:#64748b; }
+.ppt-export-table-wrap { position:absolute; left:60px; right:60px; top:218px; bottom:48px; overflow:hidden; }
+.ppt-export-table { width:100%; height:100%; table-layout:fixed; border-collapse:collapse; font-size:13px; line-height:1.12; }
+.ppt-export-table th { background:#17395e; color:#fff; font-weight:900; padding:5px; border:1px solid #d9e2ef; text-align:center; white-space:nowrap; }
+.ppt-export-table td { padding:5px; border:1px solid #d9e2ef; text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:#fff; }
+.ppt-export-table td.left { text-align:left; }
+.ppt-export-table td.center { text-align:center; }
+.ppt-export-table .idfill { background:#eaf2fb; color:#122033; font-weight:800; }
+.ppt-export-table .badgefill { background:#edf4fb; color:#34516d; font-weight:700; }
+.ppt-export-foot { position:absolute; left:72px; bottom:20px; font-size:14px; color:#748397; }
+
+@media(max-width:1200px) {
+  .selector-grid { grid-template-columns:1fr; }
+  .kpis { grid-template-columns:repeat(2,1fr); }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>EM Fund Flows Monitor</h1>
+  <p>Presentation-ready tables aligned with EM Fixed Income Dashboard mood & feel | Values from Visualization tab, USD mn</p>
+</header>
+
+<div class="toolbar">
+  <div class="field" style="min-width:250px">
+    <label>Update Data</label>
+    <input id="dataUpload" type="file" accept=".xlsx,.xls,.csv">
+  </div>
+  <button class="secondary" onclick="loadUploadedData()">Update Dashboard</button>
+  <div class="field">
+    <label>Table View</label>
+    <select id="tableView"><option value="detail" selected>Country detail</option><option value="summary">Regional summary</option></select>
+  </div>
+  <div class="field">
+    <label>Heatmap Scale</label>
+    <select id="scaleMode"><option value="row" selected>Within row</option><option value="table">Whole table</option></select>
+  </div>
+  <div class="field">
+    <label>PPT Rows / Slide</label>
+    <select id="pptRowsPerSlide"><option value="18">18 rows</option><option value="20" selected>20 rows</option><option value="22">22 rows</option></select>
+  </div>
+  <div class="field">
+    <label>Chart Font</label>
+    <select id="chartFont"><option selected>Arial</option><option>Aptos</option><option>Calibri</option><option>Tahoma</option></select>
+  </div>
+  <div class="field">
+    <label>Base Font Size</label>
+    <select id="baseFontSize"><option value="12">12 pt</option><option value="13" selected>13 pt</option><option value="14">14 pt</option><option value="16">16 pt</option></select>
+  </div>
+  <button class="secondary" onclick="resetAll()">Reset</button>
+  <button class="primary" onclick="exportPPT()">Export PPT</button>
+</div>
+<div id="uploadStatus" class="status">Current data: 20260630 EM WFII.xlsx | Values from Visualization; Last Update from Eq/FI Clean (Ticker); Euro Area excluded</div>
+
+<div class="main">
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <div class="panel-title">Fund Flow Table Selector</div>
+        <div class="panel-sub">Values use Visualization; Last Update uses Clean Ticker date columns aligned by Asset Class + Region + Country.</div>
+      </div>
+      <div class="quick-actions">
+        <input id="searchBox" type="text" placeholder="Search country / region / asset class" style="min-width:280px">
+        <button class="secondary" onclick="presetRegion('Asia')">Asia</button>
+        <button class="secondary" onclick="presetRegion('Americas')">Americas</button>
+        <button class="secondary" onclick="presetRegion('EMEA')">EMEA</button>
+        <button class="secondary" onclick="selectAll()">Select All</button>
+        <button class="secondary" onclick="clearCountries()">Clear Countries</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="selector-grid">
+        <div class="selector-box"><h4>1. Asset Class</h4><div id="assetBox"></div></div>
+        <div class="selector-box"><h4>2. Region</h4><div id="regionBox"></div></div>
+        <div class="selector-box"><h4>3. Country</h4><div id="countryBox"></div></div>
+      </div>
+      <div id="selectionCount" class="note">–</div>
+    </div>
+  </section>
+
+  <section class="kpis">
+    <div class="kpi"><div class="label">Selected Rows</div><div class="value" id="kpiCount">–</div><div class="sub">Asset × country rows</div></div>
+    <div class="kpi"><div class="label">MTD Net Flow</div><div class="value" id="kpiMtd">–</div><div class="sub">USD mn</div></div>
+    <div class="kpi"><div class="label">YTD Net Flow</div><div class="value" id="kpiYtd">–</div><div class="sub">USD mn</div></div>
+    <div class="kpi"><div class="label">12M Net Flow</div><div class="value" id="kpi12m">–</div><div class="sub">USD mn</div></div>
+    <div class="kpi"><div class="label">Latest Update</div><div class="value" id="kpiUpdate">–</div><div class="sub">Across selected rows</div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div><div class="card-title">Fund Flows Table</div><div class="card-sub">Daily / WTD / MTD / QTD / YTD / 12M / YoY Lvl, with Last Update basis</div></div>
+      <button onclick="exportPPT()">Export PPT</button>
+    </div>
+    <div class="table-wrap"><table id="flowsTable" class="flow-table"></table></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div><div class="card-title">Regional Summary</div><div class="card-sub">Aggregated by Asset Class and Region</div></div>
+    </div>
+    <div class="table-wrap"><table id="summaryTable" class="flow-table"></table></div>
+  </section>
+
+  <div class="note">Green indicates inflow and red indicates outflow. Values are from Visualization. Last Update comes from Eq Clean (Ticker) / FI Clean (Ticker), using the highest-frequency available metric that also has a displayed value. Euro Area is excluded.</div>
+</div>
+
+<script>
+let DATA = [{"asset_class": "Equity", "region": "Asia", "country": "China", "last_update": "31/03/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/03/2026", "qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026"}, "path": "Equity > Asia > China", "row_order": 5, "daily": null, "wtd": null, "mtd": -64427.36, "qtd": 17877.74, "ytd": 17877.74, "12m": 129635.48, "yoy_lvl": null}, {"asset_class": "Equity", "region": "Asia", "country": "India", "last_update": "14/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "14/07/2026", "wtd": "14/07/2026", "mtd": "14/07/2026", "qtd": "14/07/2026", "ytd": "14/07/2026", "12m": "14/07/2026", "yoy_lvl": "14/07/2026"}, "path": "Equity > Asia > India", "row_order": 6, "daily": -24.34, "wtd": -287.41, "mtd": 1822.13, "qtd": 1822.13, "ytd": -27143.16, "12m": -37606.86, "yoy_lvl": -25767.67}, {"asset_class": "Equity", "region": "Asia", "country": "Indonesia", "last_update": "15/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "15/07/2026", "wtd": "15/07/2026", "mtd": "15/07/2026", "qtd": "15/07/2026", "ytd": "15/07/2026", "12m": "15/07/2026", "yoy_lvl": "15/07/2026"}, "path": "Equity > Asia > Indonesia", "row_order": 7, "daily": -8.436, "wtd": -78.649, "mtd": -220.034, "qtd": -220.03, "ytd": -4468.239, "12m": -1959.9, "yoy_lvl": 382.96}, {"asset_class": "Equity", "region": "Asia", "country": "Japan", "last_update": "10/07/2026", "last_update_metric": "WTD", "metric_updates": {"wtd": "10/07/2026", "mtd": "10/07/2026", "qtd": "10/07/2026", "ytd": "10/07/2026", "12m": "10/07/2026", "yoy_lvl": "03/07/2026"}, "path": "Equity > Asia > Japan", "row_order": 8, "daily": null, "wtd": 4611.59, "mtd": 4473.4, "qtd": 4473.39, "ytd": 57482.5, "12m": 88910.48, "yoy_lvl": 117253.65}, {"asset_class": "Equity", "region": "Asia", "country": "Malaysia", "last_update": "15/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "15/07/2026", "wtd": "15/07/2026", "mtd": "15/07/2026", "qtd": "15/07/2026", "ytd": "15/07/2026", "12m": "15/07/2026", "yoy_lvl": "11/11/2025"}, "path": "Equity > Asia > Malaysia", "row_order": 9, "daily": 34.5, "wtd": 69.0, "mtd": 23.1, "qtd": 23.1, "ytd": -676.6, "12m": -2977.8, "yoy_lvl": -6039.8}, {"asset_class": "Equity", "region": "Asia", "country": "Philippines", "last_update": "15/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "15/07/2026", "wtd": "15/07/2026", "mtd": "15/07/2026", "qtd": "15/07/2026", "ytd": "15/07/2026", "12m": "15/07/2026", "yoy_lvl": "15/07/2026"}, "path": "Equity > Asia > Philippines", "row_order": 10, "daily": 4.543, "wtd": -2.67, "mtd": 53.92, "qtd": 53.92, "ytd": -191.01, "12m": -522.89, "yoy_lvl": -16.85}, {"asset_class": "Equity", "region": "Asia", "country": "South Korea", "last_update": "15/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "15/07/2026", "wtd": "15/07/2026", "mtd": "15/07/2026", "qtd": "15/07/2026", "ytd": "15/07/2026", "12m": "15/07/2026", "yoy_lvl": "15/07/2026"}, "path": "Equity > Asia > South Korea", "row_order": 11, "daily": 1574.75, "wtd": 675.23, "mtd": -6999.06, "qtd": -7014.1, "ytd": -101815.87, "12m": -97972.09, "yoy_lvl": -72747.55}, {"asset_class": "Equity", "region": "Asia", "country": "Sri Lanka", "last_update": "15/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "15/07/2026", "wtd": "15/07/2026", "mtd": "15/07/2026", "qtd": "15/07/2026", "ytd": "15/07/2026", "12m": "15/07/2026", "yoy_lvl": "15/07/2026"}, "path": "Equity > Asia > Sri Lanka", "row_order": 12, "daily": -0.1, "wtd": -0.7, "mtd": -8.1, "qtd": -8.13, "ytd": -116.2, "12m": -185.32, "yoy_lvl": -115.12}, {"asset_class": "Equity", "region": "Asia", "country": "Taiwan", "last_update": "15/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "15/07/2026", "wtd": "15/07/2026", "mtd": "15/07/2026", "qtd": "15/07/2026", "ytd": "13/07/2026", "12m": "15/07/2026", "yoy_lvl": "15/07/2026"}, "path": "Equity > Asia > Taiwan", "row_order": 13, "daily": -241.67, "wtd": -2133.44, "mtd": -11939.7, "qtd": -11939.83, "ytd": -30854.0, "12m": -37995.41, "yoy_lvl": -16989.64}, {"asset_class": "Equity", "region": "Asia", "country": "Thailand", "last_update": "15/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "15/07/2026", "wtd": "15/07/2026", "mtd": "15/07/2026", "qtd": "15/07/2026", "ytd": "15/07/2026", "12m": "15/07/2026", "yoy_lvl": "15/07/2026"}, "path": "Equity > Asia > Thailand", "row_order": 14, "daily": 29.13, "wtd": 152.93, "mtd": 1008.57, "qtd": 1008.57, "ytd": 1889.3, "12m": 1001.04, "yoy_lvl": 4107.82}, {"asset_class": "Equity", "region": "Asia", "country": "Vietnam", "last_update": "15/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "15/07/2026", "wtd": "15/07/2026", "mtd": "15/07/2026", "qtd": "15/07/2026", "ytd": "15/07/2026", "12m": "15/07/2026", "yoy_lvl": "15/07/2026"}, "path": "Equity > Asia > Vietnam", "row_order": 15, "daily": -37.33, "wtd": -53.71, "mtd": -180.1, "qtd": -180.1, "ytd": -3119.13, "12m": -6762.4, "yoy_lvl": -4518.56}, {"asset_class": "Equity", "region": "Americas", "country": "Brazil", "last_update": "13/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "13/07/2026", "wtd": "13/07/2026", "mtd": "13/07/2026", "qtd": "13/07/2026", "ytd": "13/07/2026", "12m": "13/07/2026", "yoy_lvl": "13/07/2026"}, "path": "Equity > Americas > Brazil", "row_order": 17, "daily": -34.58, "wtd": -34.58, "mtd": 221.52, "qtd": 221.52, "ytd": 6470.88, "12m": 6473.56, "yoy_lvl": 1362.57}, {"asset_class": "Equity", "region": "Americas", "country": "Canada", "last_update": "30/04/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "30/04/2026", "qtd": "30/04/2026", "ytd": "30/04/2026", "12m": "30/04/2026", "yoy_lvl": "30/04/2026"}, "path": "Equity > Americas > Canada", "row_order": 18, "daily": null, "wtd": null, "mtd": 4095.217, "qtd": 4095.22, "ytd": -1552.8, "12m": 6126.06, "yoy_lvl": 32331.18}, {"asset_class": "Equity", "region": "Americas", "country": "Chile", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Equity > Americas > Chile", "row_order": 19, "daily": null, "wtd": null, "mtd": null, "qtd": -459.7, "ytd": -459.7, "12m": -3309.3, "yoy_lvl": -2295.6}, {"asset_class": "Equity", "region": "Americas", "country": "Colombia", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Equity > Americas > Colombia", "row_order": 20, "daily": null, "wtd": null, "mtd": null, "qtd": 80.74, "ytd": 80.74, "12m": 1158.69, "yoy_lvl": 444.43}, {"asset_class": "Equity", "region": "Americas", "country": "United States", "last_update": "31/05/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/05/2026", "qtd": "31/05/2026", "ytd": "31/05/2026", "12m": "31/05/2026", "yoy_lvl": "31/05/2026"}, "path": "Equity > Americas > United States", "row_order": 21, "daily": null, "wtd": null, "mtd": 134620.0, "qtd": 244196.0, "ytd": 269036.0, "12m": 903793.0, "yoy_lvl": 360228.0}, {"asset_class": "Equity", "region": "EMEA", "country": "Bulgaria", "last_update": "30/04/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "30/04/2026", "qtd": "30/04/2026", "ytd": "30/04/2026", "12m": "30/04/2026", "yoy_lvl": "30/04/2026"}, "path": "Equity > EMEA > Bulgaria", "row_order": 23, "daily": null, "wtd": null, "mtd": 2.44, "qtd": 2.44, "ytd": -32.93, "12m": -67.29, "yoy_lvl": -61.51}, {"asset_class": "Equity", "region": "EMEA", "country": "Czech Republic", "last_update": "31/03/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/03/2026", "qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Equity > EMEA > Czech Republic", "row_order": 24, "daily": null, "wtd": null, "mtd": 881.19, "qtd": 931.04, "ytd": 931.04, "12m": 2517.16, "yoy_lvl": 419.93}, {"asset_class": "Equity", "region": "EMEA", "country": "France", "last_update": "31/05/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/05/2026", "qtd": "31/05/2026", "ytd": "31/05/2026", "12m": "31/05/2026", "yoy_lvl": "31/05/2026"}, "path": "Equity > EMEA > France", "row_order": 26, "daily": null, "wtd": null, "mtd": -903.0, "qtd": 8173.0, "ytd": 8385.0, "12m": 24697.0, "yoy_lvl": 6496.0}, {"asset_class": "Equity", "region": "EMEA", "country": "Germany", "last_update": "30/04/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "30/04/2026", "qtd": "30/04/2026", "ytd": "30/04/2026", "12m": "30/04/2026", "yoy_lvl": "30/04/2026"}, "path": "Equity > EMEA > Germany", "row_order": 27, "daily": null, "wtd": null, "mtd": 11358.61, "qtd": 11358.61, "ytd": 9333.14, "12m": -17035.98, "yoy_lvl": -25335.45}, {"asset_class": "Equity", "region": "EMEA", "country": "Hungary", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Equity > EMEA > Hungary", "row_order": 28, "daily": null, "wtd": null, "mtd": null, "qtd": 276.39, "ytd": 276.39, "12m": 547.05, "yoy_lvl": 418.25}, {"asset_class": "Equity", "region": "EMEA", "country": "Israel", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Equity > EMEA > Israel", "row_order": 29, "daily": null, "wtd": null, "mtd": null, "qtd": -22686.0, "ytd": -30034.5, "12m": -40201.4, "yoy_lvl": -28649.0}, {"asset_class": "Equity", "region": "EMEA", "country": "Italy", "last_update": "30/04/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "30/04/2026", "qtd": "30/04/2026", "ytd": "30/04/2026", "12m": "30/04/2026", "yoy_lvl": "30/04/2026"}, "path": "Equity > EMEA > Italy", "row_order": 30, "daily": null, "wtd": null, "mtd": -1395.398, "qtd": -1395.398, "ytd": -6306.532, "12m": 1365.125, "yoy_lvl": 9072.567}, {"asset_class": "Equity", "region": "EMEA", "country": "Luxembourg", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Equity > EMEA > Luxembourg", "row_order": 31, "daily": null, "wtd": null, "mtd": null, "qtd": 36590.5, "ytd": 36590.5, "12m": 468824.3, "yoy_lvl": 124592.9}, {"asset_class": "Equity", "region": "EMEA", "country": "Netherlands", "last_update": "31/12/2025", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/12/2025", "ytd": "31/12/2025", "12m": "31/12/2025", "yoy_lvl": "31/12/2025"}, "path": "Equity > EMEA > Netherlands", "row_order": 32, "daily": null, "wtd": null, "mtd": null, "qtd": 33593.1, "ytd": 109348.0, "12m": 109348.0, "yoy_lvl": 81973.1}, {"asset_class": "Equity", "region": "EMEA", "country": "Poland", "last_update": "31/05/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/05/2026", "qtd": "31/05/2026", "ytd": "31/05/2026", "12m": "31/05/2026", "yoy_lvl": "31/05/2026"}, "path": "Equity > EMEA > Poland", "row_order": 33, "daily": null, "wtd": null, "mtd": -174.0, "qtd": 314.9, "ytd": 1218.5, "12m": 3723.1, "yoy_lvl": 9799.73}, {"asset_class": "Equity", "region": "EMEA", "country": "Portugal", "last_update": "31/12/2020", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/12/2020", "qtd": "31/12/2020", "ytd": "31/12/2020", "12m": "30/09/2025", "yoy_lvl": "30/09/2025"}, "path": "Equity > EMEA > Portugal", "row_order": 34, "daily": null, "wtd": null, "mtd": 51.4, "qtd": -622.0, "ytd": -298.2, "12m": 0.0, "yoy_lvl": 0.0}, {"asset_class": "Equity", "region": "EMEA", "country": "Qatar", "last_update": "12/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "12/07/2026", "wtd": "12/07/2026", "mtd": "12/07/2026", "qtd": "12/07/2026", "ytd": "12/07/2026", "12m": "12/07/2026", "yoy_lvl": "12/07/2026"}, "path": "Equity > EMEA > Qatar", "row_order": 35, "daily": 3.1, "wtd": -12.81, "mtd": -29.37, "qtd": -29.37, "ytd": -149.76, "12m": 66.14, "yoy_lvl": 298.29}, {"asset_class": "Equity", "region": "EMEA", "country": "Romania", "last_update": "31/05/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/05/2026", "qtd": "31/05/2026", "ytd": "31/05/2026", "12m": "31/05/2026", "yoy_lvl": "30/04/2026"}, "path": "Equity > EMEA > Romania", "row_order": 36, "daily": null, "wtd": null, "mtd": -1692.0, "qtd": -2089.74, "ytd": 551.55, "12m": 12529.19, "yoy_lvl": -2362.18}, {"asset_class": "Equity", "region": "EMEA", "country": "Russia", "last_update": "31/12/2021", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/12/2021", "ytd": "31/12/2021", "12m": "31/12/2021", "yoy_lvl": "31/12/2021"}, "path": "Equity > EMEA > Russia", "row_order": 37, "daily": null, "wtd": null, "mtd": null, "qtd": 7055.0, "ytd": 20592.0, "12m": 20592.0, "yoy_lvl": 2106.0}, {"asset_class": "Equity", "region": "EMEA", "country": "South Africa", "last_update": "26/02/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "26/02/2026", "wtd": "26/02/2026", "mtd": "26/02/2026", "qtd": "26/02/2026", "ytd": "26/02/2026", "12m": "26/02/2026", "yoy_lvl": "26/02/2026"}, "path": "Equity > EMEA > South Africa", "row_order": 38, "daily": 3.7880000000000003, "wtd": 127.055, "mtd": 677.44, "qtd": 1573.962, "ytd": 1573.962, "12m": -8649.614, "yoy_lvl": 639.66}, {"asset_class": "Equity", "region": "EMEA", "country": "Switzerland", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Equity > EMEA > Switzerland", "row_order": 39, "daily": null, "wtd": null, "mtd": null, "qtd": 3775.48, "ytd": 3775.48, "12m": -1882.07, "yoy_lvl": -4988.66}, {"asset_class": "Equity", "region": "EMEA", "country": "Turkey", "last_update": "03/07/2026", "last_update_metric": "WTD", "metric_updates": {"wtd": "03/07/2026", "mtd": "03/07/2026", "qtd": "03/07/2026", "ytd": "03/07/2026", "12m": "03/07/2026", "yoy_lvl": "03/07/2026"}, "path": "Equity > EMEA > Turkey", "row_order": 40, "daily": null, "wtd": 11.45, "mtd": 11.0, "qtd": 11.0, "ytd": 1477.0, "12m": 2747.0, "yoy_lvl": 3352.0}, {"asset_class": "Equity", "region": "EMEA", "country": "Ukraine", "last_update": "31/05/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/05/2026", "qtd": "31/05/2026", "ytd": "31/05/2026", "12m": "31/05/2026", "yoy_lvl": "31/05/2026"}, "path": "Equity > EMEA > Ukraine", "row_order": 41, "daily": null, "wtd": null, "mtd": 0.0, "qtd": null, "ytd": null, "12m": 3.0, "yoy_lvl": null}, {"asset_class": "Equity", "region": "EMEA", "country": "United Kingdom", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Equity > EMEA > United Kingdom", "row_order": 42, "daily": null, "wtd": null, "mtd": null, "qtd": -3435.8, "ytd": -3435.8, "12m": 37517.8, "yoy_lvl": 34094.8}, {"asset_class": "Fixed Income", "region": "Asia", "country": "China", "last_update": "31/03/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/03/2026", "qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Fixed Income > Asia > China", "row_order": 5, "daily": null, "wtd": null, "mtd": -18864.21, "qtd": -29402.07, "ytd": -29402.07, "12m": -139260.03, "yoy_lvl": -183970.62}, {"asset_class": "Fixed Income", "region": "Asia", "country": "India", "last_update": "14/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "14/07/2026", "wtd": "14/07/2026", "mtd": "14/07/2026", "qtd": "14/07/2026", "ytd": "14/07/2026", "12m": "14/07/2026", "yoy_lvl": "14/07/2026"}, "path": "Fixed Income > Asia > India", "row_order": 6, "daily": 37.19, "wtd": 23.32, "mtd": 890.86, "qtd": 890.86, "ytd": 7706.1, "12m": 11375.44, "yoy_lvl": -419.16}, {"asset_class": "Fixed Income", "region": "Asia", "country": "Indonesia", "last_update": "14/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "14/07/2026", "wtd": "14/07/2026", "mtd": "14/07/2026", "qtd": "14/07/2026", "ytd": "14/07/2026", "12m": "14/07/2026", "yoy_lvl": "14/07/2026"}, "path": "Fixed Income > Asia > Indonesia", "row_order": 7, "daily": -75.37, "wtd": -98.04, "mtd": 517.34, "qtd": 517.34, "ytd": 861.43, "12m": -2469.69, "yoy_lvl": -10053.28}, {"asset_class": "Fixed Income", "region": "Asia", "country": "Japan", "last_update": "10/07/2026", "last_update_metric": "WTD", "metric_updates": {"wtd": "10/07/2026", "mtd": "10/07/2026", "qtd": "10/07/2026", "ytd": "10/07/2026", "12m": "10/07/2026", "yoy_lvl": "03/07/2026"}, "path": "Fixed Income > Asia > Japan", "row_order": 8, "daily": null, "wtd": 3083.07, "mtd": 2845.85, "qtd": 2845.85, "ytd": 47900.34, "12m": 62952.04, "yoy_lvl": -49306.1}, {"asset_class": "Fixed Income", "region": "Asia", "country": "Malaysia", "last_update": "09/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "09/07/2026", "wtd": "08/07/2026", "mtd": "08/07/2026", "qtd": "08/07/2026", "ytd": "08/07/2026", "12m": "08/07/2026", "yoy_lvl": "08/07/2026"}, "path": "Fixed Income > Asia > Malaysia", "row_order": 9, "daily": -226.32, "wtd": -166.25, "mtd": -170.01, "qtd": -170.01, "ytd": 2147.26, "12m": 2643.0, "yoy_lvl": -3143.53}, {"asset_class": "Fixed Income", "region": "Asia", "country": "Philippines", "last_update": "31/05/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/05/2026", "qtd": "31/05/2026", "ytd": "31/05/2026", "12m": "31/05/2026", "yoy_lvl": "31/05/2026"}, "path": "Fixed Income > Asia > Philippines", "row_order": 10, "daily": null, "wtd": null, "mtd": -76.95, "qtd": 702.83, "ytd": 3834.75, "12m": 6513.95, "yoy_lvl": 5579.58}, {"asset_class": "Fixed Income", "region": "Asia", "country": "South Korea", "last_update": "15/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "15/07/2026", "wtd": "15/07/2026", "mtd": "15/07/2026", "qtd": "15/07/2026", "ytd": "15/07/2026", "12m": "15/07/2026", "yoy_lvl": "15/07/2026"}, "path": "Fixed Income > Asia > South Korea", "row_order": 11, "daily": 119.93, "wtd": 966.3, "mtd": 4064.48, "qtd": 4064.48, "ytd": 43336.83, "12m": 86480.36, "yoy_lvl": 16113.59}, {"asset_class": "Fixed Income", "region": "Asia", "country": "Thailand", "last_update": "15/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "15/07/2026", "wtd": "15/07/2026", "mtd": "15/07/2026", "qtd": "15/07/2026", "ytd": "15/07/2026", "12m": "15/07/2026", "yoy_lvl": "15/07/2026"}, "path": "Fixed Income > Asia > Thailand", "row_order": 12, "daily": 32.23, "wtd": 21.67, "mtd": -290.99, "qtd": -290.99, "ytd": 1258.47, "12m": 2269.82, "yoy_lvl": 680.48}, {"asset_class": "Fixed Income", "region": "Americas", "country": "Brazil", "last_update": "31/05/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/05/2026", "qtd": "31/05/2026", "ytd": "31/05/2026", "12m": "31/05/2026", "yoy_lvl": "31/05/2026"}, "path": "Fixed Income > Americas > Brazil", "row_order": 14, "daily": null, "wtd": null, "mtd": -3111.9, "qtd": 1175.8, "ytd": 12670.5, "12m": 34302.5, "yoy_lvl": 18049.0}, {"asset_class": "Fixed Income", "region": "Americas", "country": "Canada", "last_update": "30/04/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "30/04/2026", "qtd": "30/04/2026", "ytd": "30/04/2026", "12m": "30/04/2026", "yoy_lvl": "30/04/2026"}, "path": "Fixed Income > Americas > Canada", "row_order": 15, "daily": null, "wtd": null, "mtd": 30010.748, "qtd": 30010.75, "ytd": 77181.7, "12m": 168467.56, "yoy_lvl": 61308.83}, {"asset_class": "Fixed Income", "region": "Americas", "country": "Chile", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Fixed Income > Americas > Chile", "row_order": 16, "daily": null, "wtd": null, "mtd": null, "qtd": 6507.7, "ytd": 6507.7, "12m": 17092.4, "yoy_lvl": 11541.9}, {"asset_class": "Fixed Income", "region": "Americas", "country": "Colombia", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Fixed Income > Americas > Colombia", "row_order": 17, "daily": null, "wtd": null, "mtd": null, "qtd": 4738.58, "ytd": 4738.58, "12m": 22348.84, "yoy_lvl": 19771.22}, {"asset_class": "Fixed Income", "region": "Americas", "country": "El Salvador", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Fixed Income > Americas > El Salvador", "row_order": 18, "daily": null, "wtd": null, "mtd": null, "qtd": -56.6, "ytd": -56.6, "12m": 585.5, "yoy_lvl": -513.6}, {"asset_class": "Fixed Income", "region": "Americas", "country": "Mexico", "last_update": "06/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "06/07/2026", "wtd": "06/07/2026", "mtd": "06/07/2026", "qtd": "06/07/2026", "ytd": "06/07/2026", "12m": "06/07/2026", "yoy_lvl": "03/07/2026"}, "path": "Fixed Income > Americas > Mexico", "row_order": 19, "daily": -398.35, "wtd": -398.35, "mtd": -546.75, "qtd": -546.75, "ytd": 1931.72, "12m": -2203.58, "yoy_lvl": -469.32}, {"asset_class": "Fixed Income", "region": "Americas", "country": "Nicaragua", "last_update": "31/03/2025", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2025", "ytd": "31/12/2025", "12m": "31/03/2025", "yoy_lvl": "31/03/2025"}, "path": "Fixed Income > Americas > Nicaragua", "row_order": 20, "daily": null, "wtd": null, "mtd": null, "qtd": 0.3, "ytd": 1739.8, "12m": -19.6, "yoy_lvl": -20.1}, {"asset_class": "Fixed Income", "region": "Americas", "country": "United States", "last_update": "31/05/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/05/2026", "qtd": "31/05/2026", "ytd": "31/05/2026", "12m": "31/05/2026", "yoy_lvl": "31/05/2026"}, "path": "Fixed Income > Americas > United States", "row_order": 21, "daily": null, "wtd": null, "mtd": 128225.0, "qtd": 226011.0, "ytd": 459741.0, "12m": 868071.0, "yoy_lvl": 26762.0}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Bulgaria", "last_update": "30/04/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "30/04/2026", "qtd": "30/04/2026", "ytd": "30/04/2026", "12m": "30/04/2026", "yoy_lvl": "30/04/2026"}, "path": "Fixed Income > EMEA > Bulgaria", "row_order": 23, "daily": null, "wtd": null, "mtd": 128.51, "qtd": 128.51, "ytd": -531.48, "12m": 5413.16, "yoy_lvl": 2882.59}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Czech Republic", "last_update": "31/03/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/03/2026", "qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Fixed Income > EMEA > Czech Republic", "row_order": 24, "daily": null, "wtd": null, "mtd": -2.12, "qtd": -3.46, "ytd": -3.46, "12m": 14.46, "yoy_lvl": 9.01}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Egypt", "last_update": "31/12/2025", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/12/2025", "ytd": "31/12/2025", "12m": "31/12/2025", "yoy_lvl": "31/12/2025"}, "path": "Fixed Income > EMEA > Egypt", "row_order": 25, "daily": null, "wtd": null, "mtd": null, "qtd": 394.7, "ytd": 1067.4, "12m": 1067.4, "yoy_lvl": 2713.3}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "France", "last_update": "31/05/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/05/2026", "qtd": "31/05/2026", "ytd": "31/05/2026", "12m": "31/05/2026", "yoy_lvl": "31/05/2026"}, "path": "Fixed Income > EMEA > France", "row_order": 27, "daily": null, "wtd": null, "mtd": 22870.0, "qtd": 47131.0, "ytd": 200485.0, "12m": 327078.0, "yoy_lvl": 108169.0}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Germany", "last_update": "30/04/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "30/04/2026", "qtd": "30/04/2026", "ytd": "30/04/2026", "12m": "30/04/2026", "yoy_lvl": "30/04/2026"}, "path": "Fixed Income > EMEA > Germany", "row_order": 28, "daily": null, "wtd": null, "mtd": 24800.5, "qtd": 24800.5, "ytd": 127925.86, "12m": 333142.78, "yoy_lvl": 128579.92}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Hungary", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Fixed Income > EMEA > Hungary", "row_order": 29, "daily": null, "wtd": null, "mtd": null, "qtd": 4918.56, "ytd": 4918.56, "12m": 15019.01, "yoy_lvl": 15619.18}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Israel", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Fixed Income > EMEA > Israel", "row_order": 30, "daily": null, "wtd": null, "mtd": null, "qtd": 8909.0, "ytd": 31148.3, "12m": 20398.5, "yoy_lvl": 17169.4}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Italy", "last_update": "30/04/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "30/04/2026", "qtd": "30/04/2026", "ytd": "30/04/2026", "12m": "30/04/2026", "yoy_lvl": "30/04/2026"}, "path": "Fixed Income > EMEA > Italy", "row_order": 31, "daily": null, "wtd": null, "mtd": 20690.906, "qtd": 20690.906, "ytd": 71015.09, "12m": 174437.418, "yoy_lvl": 11923.996}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Luxembourg", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Fixed Income > EMEA > Luxembourg", "row_order": 32, "daily": null, "wtd": null, "mtd": null, "qtd": 23588.8, "ytd": 23588.8, "12m": 63207.6, "yoy_lvl": 10167.2}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Netherlands", "last_update": "31/12/2025", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/12/2025", "ytd": "31/12/2025", "12m": "31/12/2025", "yoy_lvl": "31/12/2025"}, "path": "Fixed Income > EMEA > Netherlands", "row_order": 33, "daily": null, "wtd": null, "mtd": null, "qtd": -4259.0, "ytd": 2258.8, "12m": 2258.8, "yoy_lvl": 21881.0}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Poland", "last_update": "31/05/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/05/2026", "qtd": "31/05/2026", "ytd": "31/05/2026", "12m": "31/05/2026", "yoy_lvl": "31/05/2026"}, "path": "Fixed Income > EMEA > Poland", "row_order": 34, "daily": null, "wtd": null, "mtd": 5310.94, "qtd": 11675.9, "ytd": 21148.54, "12m": 35359.68, "yoy_lvl": 9882.56}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Portugal", "last_update": "31/12/2020", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/12/2020", "qtd": "31/12/2020", "ytd": "31/12/2020", "12m": "30/09/2025", "yoy_lvl": "30/09/2025"}, "path": "Fixed Income > EMEA > Portugal", "row_order": 35, "daily": null, "wtd": null, "mtd": -267.4, "qtd": -3857.2, "ytd": 2981.5, "12m": 0.0, "yoy_lvl": 0.0}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Qatar", "last_update": "31/05/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/05/2026", "qtd": "31/05/2026", "ytd": "31/05/2026", "12m": "31/05/2026", "yoy_lvl": "31/05/2026"}, "path": "Fixed Income > EMEA > Qatar", "row_order": 36, "daily": null, "wtd": null, "mtd": 19204.37, "qtd": 39288.49, "ytd": 98781.73, "12m": 243457.67, "yoy_lvl": 12040.31}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Romania", "last_update": "31/05/2026", "last_update_metric": "MTD", "metric_updates": {"mtd": "31/05/2026", "qtd": "31/05/2026", "ytd": "31/05/2026", "12m": "31/05/2026", "yoy_lvl": "30/04/2026"}, "path": "Fixed Income > EMEA > Romania", "row_order": 37, "daily": null, "wtd": null, "mtd": -40.0, "qtd": -28.01, "ytd": 92.39, "12m": -90.21, "yoy_lvl": 389.46}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Russia", "last_update": "31/12/2021", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/12/2021", "ytd": "31/12/2021", "12m": "31/12/2021", "yoy_lvl": "31/12/2021"}, "path": "Fixed Income > EMEA > Russia", "row_order": 38, "daily": null, "wtd": null, "mtd": null, "qtd": 7299.0, "ytd": 9489.0, "12m": 9489.0, "yoy_lvl": 4086.0}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "South Africa", "last_update": "15/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "15/07/2026", "wtd": "15/07/2026", "mtd": "15/07/2026", "qtd": "15/07/2026", "ytd": "15/07/2026", "12m": "15/07/2026", "yoy_lvl": "15/07/2026"}, "path": "Fixed Income > EMEA > South Africa", "row_order": 39, "daily": -10.94, "wtd": -242.837, "mtd": -764.667, "qtd": -764.667, "ytd": -2647.891, "12m": -2117.977, "yoy_lvl": 5233.743}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Switzerland", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Fixed Income > EMEA > Switzerland", "row_order": 40, "daily": null, "wtd": null, "mtd": null, "qtd": -20789.41, "ytd": -20789.41, "12m": 247.61, "yoy_lvl": 24598.83}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Turkey", "last_update": "06/08/2021", "last_update_metric": "WTD", "metric_updates": {"wtd": "06/08/2021", "mtd": "03/07/2026", "qtd": "03/07/2026", "ytd": "03/07/2026", "12m": "03/07/2026", "yoy_lvl": "03/07/2026"}, "path": "Fixed Income > EMEA > Turkey", "row_order": 41, "daily": null, "wtd": 114.0, "mtd": 572.0, "qtd": 572.0, "ytd": -202.0, "12m": 3549.0, "yoy_lvl": -2108.0}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "Ukraine", "last_update": "15/07/2026", "last_update_metric": "Daily", "metric_updates": {"daily": "15/07/2026", "wtd": "15/07/2026", "mtd": "15/07/2026", "qtd": "15/07/2026", "ytd": "15/07/2026", "12m": "15/07/2026", "yoy_lvl": "15/07/2026"}, "path": "Fixed Income > EMEA > Ukraine", "row_order": 42, "daily": 1.58, "wtd": -2.4699999999999998, "mtd": 10.42, "qtd": 10.42, "ytd": 424.68, "12m": 332.8, "yoy_lvl": 673.82}, {"asset_class": "Fixed Income", "region": "EMEA", "country": "United Kingdom", "last_update": "31/03/2026", "last_update_metric": "QTD", "metric_updates": {"qtd": "31/03/2026", "ytd": "31/03/2026", "12m": "31/03/2026", "yoy_lvl": "31/03/2026"}, "path": "Fixed Income > EMEA > United Kingdom", "row_order": 43, "daily": null, "wtd": null, "mtd": null, "qtd": 75841.8, "ytd": 75841.8, "12m": 179692.3, "yoy_lvl": 16076.8}];
+let SUMMARY = [{"asset_class": "Equity", "region": "Asia", "country_count": 11, "last_update_metric": "Mixed", "daily": 1331.047, "wtd": 2952.1710000000003, "mtd": -76393.234, "qtd": 5896.660000000002, "ytd": -91134.669, "12m": 33564.329999999994, "yoy_lvl": -4450.7600000000075, "last_update": "15/07/2026"}, {"asset_class": "Equity", "region": "Americas", "country_count": 5, "last_update_metric": "Mixed", "daily": -34.58, "wtd": -34.58, "mtd": 138936.737, "qtd": 248133.78, "ytd": 273575.12, "12m": 914242.01, "yoy_lvl": 392070.58, "last_update": "31/05/2026"}, {"asset_class": "Equity", "region": "EMEA", "country_count": 19, "last_update_metric": "Mixed", "daily": 6.888, "wtd": 125.69500000000001, "mtd": 8788.312, "qtd": 73397.114, "ytd": 153794.84, "12m": 616640.5109999999, "yoy_lvl": 211866.427, "last_update": "31/03/2026"}, {"asset_class": "Fixed Income", "region": "Asia", "country_count": 8, "last_update_metric": "Mixed", "daily": -112.34, "wtd": 3830.07, "mtd": -11083.63, "qtd": -20841.71, "ytd": 77643.11, "12m": 30504.890000000003, "yoy_lvl": -224519.04, "last_update": "15/07/2026"}, {"asset_class": "Fixed Income", "region": "Americas", "country_count": 8, "last_update_metric": "Mixed", "daily": -398.35, "wtd": -398.35, "mtd": 154577.098, "qtd": 267840.78, "ytd": 564454.4, "12m": 1108644.62, "yoy_lvl": 136429.93, "last_update": "31/05/2026"}, {"asset_class": "Fixed Income", "region": "EMEA", "country_count": 20, "last_update_metric": "Mixed", "daily": -9.36, "wtd": -131.307, "mtd": 92513.459, "qtd": 235547.839, "ytd": 646993.209, "12m": 1411957.001, "yoy_lvl": 389988.119, "last_update": "31/03/2026"}];
+const metrics = ['daily','wtd','mtd','qtd','ytd','12m','yoy_lvl'];
+const metricLabels = {daily:'Daily',wtd:'WTD',mtd:'MTD',qtd:'QTD',ytd:'YTD','12m':'12M',yoy_lvl:'YoY Lvl'};
+const metricKey = {'Daily':'daily','WTD':'wtd','MTD':'mtd','QTD':'qtd','YTD':'ytd','12M':'12m','YoY Lvl':'yoy_lvl'};
+let selected = {asset:new Set(), region:new Set(), country:new Set()};
+
+function clean(v) { if(v===null||v===undefined) return null; const s=String(v).trim(); return s===''?null:s; }
+function num(v) { if(v===null||v===undefined||v===''||String(v).startsWith('#')) return null; const n=Number(v); return Number.isFinite(n)?n:null; }
+function normalizeName(v) { return String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,''); }
+function unique(arr) { return [...new Set(arr.filter(v=>v!==null&&v!==undefined&&String(v).trim()!==''))].sort(); }
+function chartFontName() { return document.getElementById('chartFont')?.value || 'Arial'; }
+function baseSize() { return Number(document.getElementById('baseFontSize')?.value || 13); }
+function fmt(v,d=1) { return (v===null||v===undefined||Number.isNaN(Number(v)))?'–':Number(v).toLocaleString(undefined,{maximumFractionDigits:d,minimumFractionDigits:d}); }
+function valClass(v) { if(v===null||v===undefined||Number.isNaN(Number(v))) return ''; return Number(v)>=0?'pos':'neg'; }
+function hierarchySort(a,b) {
+  const assetOrder={'Equity':1,'Fixed Income':2}, regionOrder={'Asia':1,'Americas':2,'EMEA':3};
+  return [(assetOrder[a.asset_class]||9),(regionOrder[a.region]||9),a.country||''].join('||')
+    .localeCompare([(assetOrder[b.asset_class]||9),(regionOrder[b.region]||9),b.country||''].join('||'),undefined,{numeric:true,sensitivity:'base'});
+}
+function passFilters(x) { return selected.asset.has(x.asset_class) && selected.region.has(x.region) && selected.country.has(x.country); }
+function currentData() {
+  const q=String(document.getElementById('searchBox')?.value||'').toLowerCase().trim();
+  return DATA.filter(passFilters).filter(x=>!q || [x.asset_class,x.region,x.country,x.path].some(v=>String(v||'').toLowerCase().includes(q))).sort(hierarchySort);
+}
+function currentSummary() {
+  const map=new Map();
+  currentData().forEach(x=>{
+    const k=x.asset_class+'||'+x.region;
+    if(!map.has(k)) map.set(k,{asset_class:x.asset_class,region:x.region,country_count:0,last_update:null,last_update_metric:'Mixed',daily:null,wtd:null,mtd:null,qtd:null,ytd:null,'12m':null,yoy_lvl:null,has:{}});
+    const r=map.get(k); r.country_count += 1;
+    metrics.forEach(m=>{ if(x[m]!==null&&x[m]!==undefined) { r[m]=(r[m]||0)+Number(x[m]); r.has[m]=true; } });
+    if(x.last_update) r.last_update=x.last_update;
+  });
+  return [...map.values()].map(r=>{ metrics.forEach(m=>{ if(!r.has[m]) r[m]=null; }); return r; }).sort(hierarchySort);
+}
+function rowMax(row) { return Math.max(...metrics.map(m=>Math.abs(Number(row[m]||0))),0); }
+function tableMax(rows) { return Math.max(...rows.flatMap(r=>metrics.map(m=>Math.abs(Number(r[m]||0)))),0); }
+function shadeClass(v,maxAbs) {
+  if(v===null||v===undefined||Number.isNaN(Number(v))||!maxAbs) return '';
+  const x=Math.min(1,Math.abs(Number(v))/maxAbs);
+  const lvl=x>.75?3:(x>.45?2:1);
+  return Number(v)>=0?'shade-pos-'+lvl:'shade-neg-'+lvl;
+}
+function colorStyle(v,maxAbs) {
+  if(v===null||v===undefined||Number.isNaN(Number(v))||!maxAbs) return '';
+  const x=Math.min(1,Math.abs(Number(v))/maxAbs);
+  if(Number(v)>=0) return `background:rgba(5,150,105,${0.10+0.32*x});`;
+  return `background:rgba(198,40,40,${0.10+0.32*x});`;
+}
+function colLetter(n) { let s=''; while(n>0){ const m=(n-1)%26; s=String.fromCharCode(65+m)+s; n=Math.floor((n-1)/26); } return s; }
+function cellVal(ws,addr) { return ws[addr] ? ws[addr].v : null; }
+function cleanDate(v) {
+  if(v===null||v===undefined||v==='') return null;
+  if(v instanceof Date && !isNaN(v)) return String(v.getDate()).padStart(2,'0')+'/'+String(v.getMonth()+1).padStart(2,'0')+'/'+v.getFullYear();
+  const n=Number(v);
+  if(Number.isFinite(n)&&n>20000&&n<60000&&typeof XLSX!=='undefined') {
+    const d=XLSX.SSF.parse_date_code(n);
+    if(d) return String(d.d).padStart(2,'0')+'/'+String(d.m).padStart(2,'0')+'/'+d.y;
+  }
+  return String(v).trim();
+}
+function parseVisualizationSheet(ws) {
+  const blocks=[
+    {asset:'Equity', countryCol:2, metricCols:{daily:3,wtd:4,mtd:5,qtd:6,ytd:7,'12m':8,yoy_lvl:9}},
+    {asset:'Fixed Income', countryCol:11, metricCols:{daily:12,wtd:13,mtd:14,qtd:15,ytd:16,'12m':17,yoy_lvl:18}}
+  ];
+  const range=XLSX.utils.decode_range(ws['!ref']||'A1:R200');
+  const maxRow=Math.max(range.e.r+1,200);
+  const out=[];
+  blocks.forEach(block=>{
+    let region=null;
+    for(let r=4;r<=maxRow;r++) {
+      const country=clean(cellVal(ws,colLetter(block.countryCol)+r));
+      if(!country) continue;
+      const vals={};
+      metrics.forEach(m=>vals[m]=num(cellVal(ws,colLetter(block.metricCols[m])+r)));
+      if(metrics.every(m=>vals[m]===null)) { region=country.trim(); continue; }
+      if(normalizeName(country)==='euroarea') continue;
+      out.push({asset_class:block.asset,region:region||'Unclassified',country:country,metric_updates:{},last_update:null,last_update_metric:null,daily:vals.daily,wtd:vals.wtd,mtd:vals.mtd,qtd:vals.qtd,ytd:vals.ytd,'12m':vals['12m'],yoy_lvl:vals.yoy_lvl,path:block.asset+' > '+(region||'Unclassified')+' > '+country,row_order:r});
+    }
+  });
+  return out.sort(hierarchySort);
+}
+function parseCleanTickerSheet(ws,assetClass) {
+  const range=XLSX.utils.decode_range(ws['!ref']||'A1:AC120');
+  const maxCol=range.e.c+1, maxRow=range.e.r+1;
+  const headers=[]; for(let c=1;c<=maxCol;c++) headers[c]=clean(cellVal(ws,colLetter(c)+'1'));
+  let prCol=headers.findIndex(x=>x==='PR371'); if(prCol<1) prCol=21;
+  const countryCol=headers[prCol+1]==='Last Update' ? prCol+1 : prCol;
+  const metricCols={};
+  for(let c=countryCol+1;c<=maxCol;c++) { const m=metricKey[headers[c]]; if(m) metricCols[m]=c; }
+  const map=new Map();
+  for(let r=2;r<=maxRow;r++) {
+    const region=clean(cellVal(ws,'A'+r))||'Unclassified';
+    const country=clean(cellVal(ws,colLetter(countryCol)+r))||clean(cellVal(ws,'B'+r));
+    if(!country||normalizeName(country)==='euroarea') continue;
+    const md={};
+    Object.entries(metricCols).forEach(([m,c])=>{ const dt=cleanDate(cellVal(ws,colLetter(c)+r)); if(dt) md[m]=dt; });
+    if(Object.keys(md).length) map.set(assetClass+'||'+normalizeName(region)+'||'+normalizeName(country),md);
+  }
+  return map;
+}
+function attachUpdates(baseRows,updateMap) {
+  return baseRows.map(rec=>{
+    const md=updateMap.get(rec.asset_class+'||'+normalizeName(rec.region)+'||'+normalizeName(rec.country))||{};
+    rec.metric_updates=md; rec.last_update=null; rec.last_update_metric=null;
+    for(const m of metrics) { if(rec[m]!==null&&rec[m]!==undefined&&md[m]) { rec.last_update=md[m]; rec.last_update_metric=metricLabels[m]; break; } }
+    if(!rec.last_update) { for(const m of metrics) { if(md[m]) { rec.last_update=md[m]; rec.last_update_metric=metricLabels[m]; break; } } }
+    return rec;
+  }).sort(hierarchySort);
+}
+async function loadUploadedData() {
+  const input=document.getElementById('dataUpload'), status=document.getElementById('uploadStatus');
+  if(!input.files||!input.files.length) { status.textContent='Please choose an Excel file first.'; status.style.color='#b45309'; return; }
+  const file=input.files[0];
+  try {
+    const buffer=await file.arrayBuffer();
+    const wb=XLSX.read(buffer,{type:'array',cellDates:true});
+    if(!wb.SheetNames.includes('Visualization')) throw new Error('Visualization sheet is required.');
+    const base=parseVisualizationSheet(wb.Sheets['Visualization']);
+    const updateMap=new Map();
+    const eq=wb.SheetNames.includes('Eq Clean (Ticker)')?'Eq Clean (Ticker)':null;
+    const fi=wb.SheetNames.includes('FI Clean (Ticker)')?'FI Clean (Ticker)':null;
+    if(eq) parseCleanTickerSheet(wb.Sheets[eq],'Equity').forEach((v,k)=>updateMap.set(k,v));
+    if(fi) parseCleanTickerSheet(wb.Sheets[fi],'Fixed Income').forEach((v,k)=>updateMap.set(k,v));
+    DATA=attachUpdates(base,updateMap);
+    const bad=DATA.filter(x=>/^-?\d/.test(String(x.country))).length;
+    const regions=[...new Set(DATA.map(x=>x.region))].join(', ');
+    status.textContent=`Updated successfully: ${file.name} | ${DATA.length} rows | Regions: ${regions} | Numeric-country errors: ${bad}`;
+    status.style.color=bad?'#b91c1c':'#047857';
+    resetAll();
+  } catch(e) {
+    console.error(e);
+    status.textContent='Update failed: '+e.message;
+    status.style.color='#b91c1c';
+  }
+}
+function makeBox(id,values,setObj,onChange) {
+  const box=document.getElementById(id); box.innerHTML='';
+  values.forEach(v=>{
+    const label=document.createElement('label'); label.className='option';
+    label.innerHTML=`<input type="checkbox" ${setObj.has(v)?'checked':''}> <span><b>${v}</b></span>`;
+    label.querySelector('input').onchange=function(){ if(this.checked) setObj.add(v); else setObj.delete(v); onChange(); };
+    box.appendChild(label);
+  });
+}
+function buildSelectors() {
+  const assets=unique(DATA.map(x=>x.asset_class));
+  makeBox('assetBox',assets,selected.asset,()=>syncAfterAsset());
+  const regions=unique(DATA.filter(x=>selected.asset.has(x.asset_class)).map(x=>x.region));
+  selected.region=new Set([...selected.region].filter(x=>regions.includes(x)));
+  makeBox('regionBox',regions,selected.region,()=>syncAfterRegion());
+  const countries=unique(DATA.filter(x=>selected.asset.has(x.asset_class)&&selected.region.has(x.region)).map(x=>x.country));
+  selected.country=new Set([...selected.country].filter(x=>countries.includes(x)));
+  makeBox('countryBox',countries,selected.country,()=>renderAll());
+  document.getElementById('selectionCount').textContent=`Selected ${currentData().length} of ${DATA.length} asset-country rows`;
+}
+function syncAfterAsset() {
+  const regions=unique(DATA.filter(x=>selected.asset.has(x.asset_class)).map(x=>x.region));
+  selected.region=new Set([...selected.region].filter(x=>regions.includes(x))); if(!selected.region.size) selected.region=new Set(regions);
+  const countries=unique(DATA.filter(x=>selected.asset.has(x.asset_class)&&selected.region.has(x.region)).map(x=>x.country));
+  selected.country=new Set([...selected.country].filter(x=>countries.includes(x))); if(!selected.country.size) selected.country=new Set(countries);
+  buildSelectors(); renderAll();
+}
+function syncAfterRegion() {
+  const countries=unique(DATA.filter(x=>selected.asset.has(x.asset_class)&&selected.region.has(x.region)).map(x=>x.country));
+  selected.country=new Set([...selected.country].filter(x=>countries.includes(x))); if(!selected.country.size) selected.country=new Set(countries);
+  buildSelectors(); renderAll();
+}
+function resetAll() {
+  selected.asset=new Set(unique(DATA.map(x=>x.asset_class)));
+  selected.region=new Set(unique(DATA.map(x=>x.region)));
+  selected.country=new Set(unique(DATA.map(x=>x.country)));
+  document.getElementById('searchBox').value='';
+  buildSelectors(); renderAll();
+}
+function selectAll() { resetAll(); }
+function clearCountries() { selected.country=new Set(); buildSelectors(); renderAll(); }
+function presetRegion(r) { selected.asset=new Set(unique(DATA.map(x=>x.asset_class))); selected.region=new Set([r]); selected.country=new Set(unique(DATA.filter(x=>x.region===r).map(x=>x.country))); buildSelectors(); renderAll(); }
+function updateKpis(d) {
+  document.getElementById('kpiCount').textContent=d.length;
+  ['mtd','ytd','12m'].forEach(m=>{ const sum=d.reduce((a,x)=>a+(x[m]===null||x[m]===undefined?0:Number(x[m])),0); document.getElementById('kpi'+(m==='12m'?'12m':m.charAt(0).toUpperCase()+m.slice(1))).textContent=fmt(sum,0); });
+  const updates=unique(d.map(x=>x.last_update));
+  document.getElementById('kpiUpdate').textContent=updates.length?updates[updates.length-1]:'–';
+}
+function renderFlowTable(rows,id,isSummary=false) {
+  const scale=document.getElementById('scaleMode').value;
+  const maxTable=tableMax(rows);
+  let h='<colgroup>';
+  if(isSummary) h+='<col class="id-col-asset"><col class="id-col-region"><col class="id-col-country"><col class="id-col-update"><col class="id-col-basis">';
+  else h+='<col class="id-col-asset"><col class="id-col-region"><col class="id-col-country"><col class="id-col-update"><col class="id-col-basis">';
+  metrics.forEach(()=>h+='<col class="metric-head">');
+  h+='</colgroup><thead><tr>';
+  const headers=isSummary?['Asset Class','Region','Countries','Last Update','Basis']:['Asset Class','Region','Country','Last Update','Basis'];
+  headers.forEach((x,i)=>h+=`<th class="${i<3?'left':'center'}">${x}</th>`);
+  metrics.forEach(m=>h+=`<th class="metric-head">${metricLabels[m]}</th>`);
+  h+='</tr></thead><tbody>';
+  let lastAsset='', lastRegion='';
+  rows.sort(hierarchySort).forEach(r=>{
+    if(!isSummary && r.asset_class!==lastAsset) { h+=`<tr class="group-row"><td colspan="${headers.length+metrics.length}">${r.asset_class}</td></tr>`; lastAsset=r.asset_class; lastRegion=''; }
+    if(!isSummary && r.region!==lastRegion) { h+=`<tr class="region-row"><td colspan="${headers.length+metrics.length}">${r.region}</td></tr>`; lastRegion=r.region; }
+    const maxAbs=scale==='row'?rowMax(r):maxTable;
+    h+='<tr>';
+    if(isSummary) h+=`<td class="left">${r.asset_class}</td><td class="left">${r.region}</td><td class="center">${r.country_count}</td><td class="center"><span class="update-badge">${r.last_update||'–'}</span></td><td class="center"><span class="update-badge">${r.last_update_metric||'Mixed'}</span></td>`;
+    else h+=`<td class="left">${r.asset_class}</td><td class="left">${r.region}</td><td class="left">${r.country}</td><td class="center"><span class="update-badge">${r.last_update||'–'}</span></td><td class="center"><span class="update-badge">${r.last_update_metric||'–'}</span></td>`;
+    metrics.forEach(m=>{ const v=r[m]; h+=`<td class="metric-cell ${valClass(v)}" style="${colorStyle(v,maxAbs)}" title="${metricLabels[m]}: ${fmt(v,1)} USD mn">${fmt(v,1)}</td>`; });
+    h+='</tr>';
+  });
+  h+='</tbody>';
+  document.getElementById(id).innerHTML=h;
+}
+function renderAll() {
+  document.body.style.fontFamily=chartFontName()+', Arial, Helvetica, sans-serif';
+  document.querySelectorAll('table').forEach(t=>t.style.fontSize=baseSize()+'px');
+  const d=currentData().sort(hierarchySort);
+  updateKpis(d);
+  buildSelectors();
+  renderFlowTable(document.getElementById('tableView').value==='summary'?currentSummary():d,'flowsTable',document.getElementById('tableView').value==='summary');
+  renderFlowTable(currentSummary(),'summaryTable',true);
+}
+function splitRows(rows,size) { const out=[]; for(let i=0;i<rows.length;i+=size) out.push(rows.slice(i,i+size)); return out; }
+function buildPptExportTable(rows,isSummary=false) {
+  const scale=document.getElementById('scaleMode').value;
+  const maxTable=tableMax(rows);
+  const headers=isSummary?['Asset','Region','#','Update','Basis']:['Asset','Region','Country','Update','Basis'];
+  let h='<table class="ppt-export-table"><colgroup>';
+  if(isSummary) h+='<col style="width:10%"><col style="width:10%"><col style="width:5%"><col style="width:8%"><col style="width:7%">';
+  else h+='<col style="width:10%"><col style="width:10%"><col style="width:14%"><col style="width:8%"><col style="width:7%">';
+  metrics.forEach(()=>h+='<col>');
+  h+='</colgroup><thead><tr>'; headers.forEach(x=>h+=`<th>${x}</th>`); metrics.forEach(m=>h+=`<th>${metricLabels[m]}</th>`); h+='</tr></thead><tbody>';
+  rows.sort(hierarchySort).forEach(r=>{
+    const maxAbs=scale==='row'?rowMax(r):maxTable; h+='<tr>';
+    if(isSummary) h+=`<td class="left idfill">${r.asset_class}</td><td class="left idfill">${r.region}</td><td class="center">${r.country_count}</td><td class="center badgefill">${r.last_update||'–'}</td><td class="center badgefill">${r.last_update_metric||'Mixed'}</td>`;
+    else h+=`<td class="left idfill">${r.asset_class}</td><td class="left idfill">${r.region}</td><td class="left idfill">${r.country}</td><td class="center badgefill">${r.last_update||'–'}</td><td class="center badgefill">${r.last_update_metric||'–'}</td>`;
+    metrics.forEach(m=>{ const v=r[m]; h+=`<td class="${shadeClass(v,maxAbs)}">${fmt(v,1)}</td>`; });
+    h+='</tr>';
+  });
+  h+='</tbody></table>'; return h;
+}
+function buildPptStage(rows,isSummary=false,page=1,total=1) {
+  const stage=document.createElement('div'); stage.className='ppt-export-stage';
+  const title=isSummary?'Regional Fund Flows Summary':'Fund Flows Table';
+  stage.innerHTML=`<div class="ppt-export-topbar">EM Fund Flows Monitor</div><div class="ppt-export-title">${title}</div><div class="ppt-export-subtitle">${page}/${total} | ${isSummary?'Regional summary':'Country detail'} | Values in USD mn | shaded cells</div><div class="ppt-export-table-wrap">${buildPptExportTable(rows,isSummary)}</div><div class="ppt-export-foot">Source: Uploaded WFII workbook | Values from Visualization tab; Last Update from Eq/FI Clean (Ticker); Euro Area excluded</div>`;
+  document.body.appendChild(stage); return stage;
+}
+async function stageToImage(stage) {
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+  const canvas=await html2canvas(stage,{backgroundColor:'#f5f8fc',scale:2,width:1920,height:1080,windowWidth:1920,windowHeight:1080,useCORS:true});
+  const img=canvas.toDataURL('image/png'); stage.remove(); return img;
+}
+async function exportPPT() {
+  const btns=[...document.querySelectorAll('button')].filter(b=>b.textContent.includes('Export PPT'));
+  const old=btns.map(b=>b.textContent); btns.forEach(b=>{b.disabled=true;b.textContent='Generating PPT...';});
+  try {
+    if(typeof html2canvas==='undefined') throw new Error('html2canvas did not load. Please connect to the internet and refresh.');
+    const isSummary=document.getElementById('tableView').value==='summary';
+    const rows=(isSummary?currentSummary():currentData()).sort(hierarchySort);
+    const size=Number(document.getElementById('pptRowsPerSlide')?.value||20);
+    const chunks=splitRows(rows,size);
+    const pptx=new PptxGenJS(); pptx.layout='LAYOUT_WIDE'; pptx.author='EM Fund Flows Monitor'; pptx.title='EM Fund Flows Monitor';
+    for(let i=0;i<chunks.length;i++) { const stage=buildPptStage(chunks[i],isSummary,i+1,chunks.length); const img=await stageToImage(stage); const slide=pptx.addSlide(); slide.background={color:'F5F8FC'}; slide.addImage({data:img,x:0,y:0,w:13.333,h:7.5}); }
+    if(!isSummary) { const s=currentSummary().sort(hierarchySort); const stage=buildPptStage(s,true,1,1); const img=await stageToImage(stage); const slide=pptx.addSlide(); slide.background={color:'F5F8FC'}; slide.addImage({data:img,x:0,y:0,w:13.333,h:7.5}); }
+    const total=chunks.length+(!isSummary?1:0);
+    await pptx.writeFile({fileName:'EM_Fund_Flows_Monitor_NewTemplate_AllPages_Shaded.pptx'});
+    alert(`PPT exported: ${total} slide(s).`);
+  } catch(e) { console.error(e); alert('PPT export failed: '+(e&&e.message?e.message:e)); }
+  finally { btns.forEach((b,i)=>{b.disabled=false;b.textContent=old[i]||'Export PPT';}); }
+}
+
+document.getElementById('tableView').onchange=renderAll;
+document.getElementById('scaleMode').onchange=renderAll;
+document.getElementById('chartFont').onchange=renderAll;
+document.getElementById('baseFontSize').onchange=renderAll;
+document.getElementById('searchBox').oninput=renderAll;
+const pptRowsCtl=document.getElementById('pptRowsPerSlide'); if(pptRowsCtl) pptRowsCtl.onchange=renderAll;
+resetAll();
+</script>
+</body>
+</html>
